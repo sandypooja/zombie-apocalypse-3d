@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Zombie City: Rescue Mission</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111820;font-family:system-ui,Arial;color:#fff;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:7px;z-index:3;pointer-events:none}
+.pill{background:#102b38e8;border:1px solid #8ab5c5;border-radius:13px;padding:8px 11px;font-weight:800;font-size:clamp(12px,3.3vw,17px);box-shadow:0 3px 12px #0008}
+#help{position:fixed;top:60px;left:50%;transform:translateX(-50%);width:min(90%,380px);text-align:center;background:#102b38e8;border:1px solid #8ab5c5;border-radius:13px;padding:9px 12px;font-size:13px;z-index:3;pointer-events:none}
+#controls{position:fixed;bottom:18px;left:18px;display:grid;grid-template-columns:58px 58px 58px;grid-template-rows:54px 54px;gap:5px;z-index:4}
+.ctrl,#action{border:1px solid #9abac9;background:#102b38dc;color:white;border-radius:13px;font-size:22px;font-weight:900;touch-action:none;user-select:none}
+#up{grid-column:2}#left{grid-column:1;grid-row:2}#down{grid-column:2;grid-row:2}#right{grid-column:3;grid-row:2}
+#rightSide{position:fixed;right:16px;bottom:24px;display:flex;flex-direction:column;gap:9px;z-index:4}
+#action{width:100px;height:62px;font-size:13px}
+#toast{position:fixed;left:50%;bottom:145px;transform:translateX(-50%);background:#071923eF;padding:10px 15px;border-radius:12px;z-index:5;display:none;font-weight:700}
+#start,#gameover{position:fixed;inset:0;background:linear-gradient(#07131bdc,#07131bf2);z-index:10;display:flex;align-items:center;justify-content:center;padding:22px}
+.panel{width:min(92%,440px);background:#132c39;border:1px solid #83aebe;border-radius:20px;padding:22px;text-align:center;box-shadow:0 15px 45px #0009}
+.panel h1{margin:0 0 10px;font-size:26px}.panel p{line-height:1.5;color:#d5e4e9}
+.big{background:#16a56d;color:#fff;border:0;border-radius:12px;padding:13px 24px;font-size:17px;font-weight:900}
+#gameover{display:none}
+.small{font-size:12px;color:#b9d0d9}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div class="pill">❤️ <span id="health">100</span></div>
+ <div class="pill">RESCUE <span id="rescues">0</span>/6</div>
+ <div class="pill">LEVEL <span id="level">1</span></div>
+</div>
+<div id="help">Move with the arrows • Rescue survivors • Avoid zombies • Find a jeep and press DRIVE</div>
+<div id="controls">
+ <button class="ctrl" id="up">▲</button><button class="ctrl" id="left">◀</button><button class="ctrl" id="down">▼</button><button class="ctrl" id="right">▶</button>
+</div>
+<div id="rightSide"><button id="action">RESCUE<br>/ DRIVE</button><button id="music" class="ctrl" style="height:42px;font-size:12px">MUSIC: ON</button></div>
+<div id="toast"></div>
+<div id="start"><div class="panel"><h1>🪖 ZOMBIE CITY</h1><p><b>Rescue Mission</b><br>Lead the city rescue team, collect six rescue signals and escape the infected streets. Find the military jeep to travel faster.</p><p class="small">This is a fictional arcade game. The rescue device sends a harmless pulse to create space; avoid contact and complete the mission.</p><button class="big" id="startBtn">START MISSION</button></div></div>
+<div id="gameover"><div class="panel"><h1>MISSION ENDED</h1><p id="endText">Your team needs another attempt.</p><button class="big" id="again">PLAY AGAIN</button></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9ab5b5);
+scene.fog=new THREE.Fog(0x9ab5b5,38,150);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,260);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdceeff,0x455044,2.0));
+const sun=new THREE.DirectionalLight(0xffe5c2,2.2);sun.position.set(-25,45,20);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+
+const mat=(c,r=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const mats={road:mat(0x343d40),side:mat(0x64705e),concrete:mat(0x777f7d),glass:mat(0x253e4a,.35),olive:mat(0x596b3c),dark:mat(0x253027),skin:mat(0xc88d69),boot:mat(0x252a27),zskin:mat(0x78927a),glow: new THREE.MeshStandardMaterial({color:0x24ff9a,emissive:0x08aa5d,emissiveIntensity:1.8}),jeep:mat(0x596b3b),yellow:mat(0xd4b34d)};
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(240,240),mat(0x626e5c));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;ground.receiveShadow=true;scene.add(ground);
+const road=new THREE.Mesh(new THREE.PlaneGeometry(18,220),mats.road);road.rotation.x=-Math.PI/2;road.position.y=.01;scene.add(road);
+for(let z=-100;z<110;z+=9){let stripe=new THREE.Mesh(new THREE.PlaneGeometry(.18,4),mat(0xc6c7a6));stripe.rotation.x=-Math.PI/2;stripe.position.set(0,.025,z);scene.add(stripe)}
+// City blocks with varied buildings
+for(let side of [-1,1])for(let z=-92;z<100;z+=15){
+ let w=6+Math.random()*5,h=7+Math.random()*20,d=7+Math.random()*5;
+ let b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),[mat(0x777e7e),mat(0x9b9280),mat(0x596b70),mat(0x82776e)][Math.floor(Math.random()*4)]);
+ b.position.set(side*(14+Math.random()*8),h/2,z+Math.random()*4);b.castShadow=true;b.receiveShadow=true;scene.add(b);
+ let rows=Math.floor(h/3);for(let y=1.7;y<h-1;y+=3)for(let x=-w/2+1;x<w/2-0.5;x+=2.2){
+  let win=new THREE.Mesh(new THREE.BoxGeometry(.95,1.25,.08),mats.glass);win.position.set(b.position.x+x,y,b.position.z+d/2+.045);scene.add(win);
+ }
+}
+// street lamps
+for(let z=-85;z<90;z+=18)for(let s of [-1,1]){let pole=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,5,8),mat(0x30383a));pole.position.set(s*9,2.5,z);scene.add(pole);let lamp=new THREE.Mesh(new THREE.BoxGeometry(.8,.18,.35),mat(0xffe8a2));lamp.position.set(s*9,5,z);scene.add(lamp)}
+function capsulePart(parent,r,h,m,x,y,z){let o=new THREE.Mesh(new THREE.CapsuleGeometry(r,h,4,8),m);o.position.set(x,y,z);o.castShadow=true;parent.add(o);return o}
+function makeHuman(zombie=false){
+ const g=new THREE.Group();const uniform=zombie?mat(0x53675a):mats.olive;
+ capsulePart(g,.36,.72,uniform,0,1.22,0); // torso
+ capsulePart(g,.22,.35,zombie?mats.zskin:mats.skin,0,2.02,0);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.25,16,12),zombie?mats.zskin:mats.skin);head.position.y=2.42;head.castShadow=true;g.add(head);
+ // helmet
+ if(!zombie){let helmet=new THREE.Mesh(new THREE.SphereGeometry(.28,16,8,0,Math.PI*2,0,Math.PI/2),mat(0x35452c));helmet.position.y=2.56;g.add(helmet)}
+ for(let s of [-1,1]){
+  let arm=capsulePart(g,.12,.52,uniform,s*.47,1.48,0);arm.rotation.z=s*.12;
+  let leg=capsulePart(g,.15,.52,uniform,s*.19,.48,0);leg.rotation.z=s*.03;
+  let boot=new THREE.Mesh(new THREE.BoxGeometry(.28,.16,.42),mats.boot);boot.position.set(s*.19,.16,.08);g.add(boot);
+ }
+ if(!zombie){ // fictional rescue pulse tool, not a real firearm
+  let tool=new THREE.Group();let body=new THREE.Mesh(new THREE.BoxGeometry(.16,.18,.62),mat(0x263d48));body.position.set(.48,1.45,.35);tool.add(body);
+  let ring=new THREE.Mesh(new THREE.TorusGeometry(.13,.035,8,16),mats.glow);ring.position.set(.48,1.48,.68);tool.add(ring);g.add(tool);
+ }
+ return g;
+}
+const player=makeHuman(false);player.position.set(0,0,12);scene.add(player);
+const zombies=[];function addZombie(x,z){let zed=makeHuman(true);zed.position.set(x,0,z);scene.add(zed);zombies.push(zed)}
+for(let i=0;i<9;i++)addZombie((Math.random()-.5)*12,-15-Math.random()*80);
+const beacons=[];for(let i=0;i<6;i++){let g=new THREE.Group();let ring=new THREE.Mesh(new THREE.TorusGeometry(.72,.12,10,24),mats.glow);ring.rotation.x=Math.PI/2;g.add(ring);let orb=new THREE.Mesh(new THREE.SphereGeometry(.28,12,10),mats.glow);orb.position.y=.35;g.add(orb);g.position.set((Math.random()-.5)*11,0,-8-i*12);scene.add(g);beacons.push(g)}
+// parked military jeep
+const jeep=new THREE.Group();let chassis=new THREE.Mesh(new THREE.BoxGeometry(2.5,.65,4),mats.jeep);chassis.position.y=.85;jeep.add(chassis);
+let cabin=new THREE.Mesh(new THREE.BoxGeometry(2.15,.85,2),mats.jeep);cabin.position.set(0,1.55,-.2);jeep.add(cabin);
+let wind=new THREE.Mesh(new THREE.BoxGeometry(1.9,.55,.08),mats.glass);wind.position.set(0,1.58,.82);jeep.add(wind);
+for(let x of [-1.2,1.2])for(let z of [-1.25,1.25]){let wh=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.24,16),mat(0x171a1a));wh.rotation.z=Math.PI/2;wh.position.set(x,.48,z);jeep.add(wh)}
+jeep.position.set(4,0,5);scene.add(jeep);
+
+let keys={},health=100,rescued=0,level=1,playing=false,inJeep=false,elapsed=0,lastHit=0,musicOn=true,audioCtx=null,masterGain=null,musicTimer=null,musicStep=0;
+const $=id=>document.getElementById(id);
+function toast(t){$('toast').textContent=t;$('toast').style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').style.display='none',1800)}
+function updateHud(){$('health').textContent=health;$('rescues').textContent=rescued;$('level').textContent=level}
+function ensureAudio(){if(!audioCtx){audioCtx=new (window.AudioContext||window.webkitAudioContext)();masterGain=audioCtx.createGain();masterGain.gain.value=.42;masterGain.connect(audioCtx.destination)}if(audioCtx.state==='suspended')audioCtx.resume()}
+function sound(freq=420,dur=.12,type='sine',vol=.07){if(!audioCtx||!musicOn)return;const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(vol,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);o.connect(g);g.connect(masterGain||audioCtx.destination);o.start();o.stop(audioCtx.currentTime+dur)}
+// Original cinematic survival ambience: layered pads, a slow bass pulse and sparse melody.
+function startMusic(){ensureAudio();if(!musicOn)return;if(musicTimer)clearInterval(musicTimer);const chords=[[110,164.8,220],[98,146.8,196],[130.8,196,261.6],[87.3,130.8,174.6]],melody=[440,392,329.6,392,493.9,440,392,329.6];musicStep=0;musicTimer=setInterval(()=>{if(!playing||!musicOn)return;const chord=chords[Math.floor(musicStep/4)%chords.length];chord.forEach((f,j)=>sound(f,1.35,'sine',j===0?.022:.012));if(musicStep%2===0)sound(melody[(musicStep/2)%melody.length],.62,'triangle',.018);const danger=zombies.some(z=>z.position.distanceTo(player.position)<7);if(danger)sound(73.4,.28,'sawtooth',.018);musicStep++},720)}
+function moveKey(k,on){keys[k]=on}
+[['up','w'],['down','s'],['left','a'],['right','d']].forEach(([id,k])=>{let el=$(id);el.addEventListener('pointerdown',e=>{e.preventDefault();moveKey(k,true)});['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>moveKey(k,false)))});
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' ')e.preventDefault()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+$('music').onclick=()=>{musicOn=!musicOn;$('music').textContent='MUSIC: '+(musicOn?'ON':'OFF');if(!musicOn&&musicTimer){clearInterval(musicTimer);musicTimer=null}if(musicOn&&playing)startMusic()};
+function act(){
+ if(!playing)return;
+ if(!inJeep&&player.position.distanceTo(jeep.position)<4){inJeep=true;toast('You are driving the rescue jeep!');sound(220,.3,'sawtooth');return}
+ if(inJeep){inJeep=false;toast('Exited the jeep');return}
+ let nearest=-1,dist=3.2;beacons.forEach((b,i)=>{if(b.visible){let d=player.position.distanceTo(b.position);if(d<dist){dist=d;nearest=i}}});
+ if(nearest>=0){beacons[nearest].visible=false;rescued++;toast('Rescue signal secured!');sound(760,.2);updateHud();if(rescued===6){$('endText').textContent='All six rescue signals collected. Your team has secured the district!';$('gameover').style.display='flex';playing=false}}
+ else{toast('Move closer to a green rescue signal or jeep')}
+}
+$('action').onclick=act;
+function reset(){health=100;rescued=0;level=1;elapsed=0;inJeep=false;player.position.set(0,0,12);beacons.forEach(b=>b.visible=true);zombies.forEach(z=>scene.remove(z));zombies.length=0;for(let i=0;i<9;i++)addZombie((Math.random()-.5)*12,-15-Math.random()*80);jeep.position.set(4,0,5);updateHud()}
+$('startBtn').onclick=()=>{$('start').style.display='none';playing=true;startMusic()};
+$('again').onclick=()=>{reset();$('gameover').style.display='none';playing=true;startMusic()};
+const clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);
+ if(playing){
+  elapsed+=dt;let speed=inJeep?11:5.2;let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dz=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
+  let len=Math.hypot(dx,dz)||1;player.position.x+=dx/len*speed*dt;player.position.z+=dz/len*speed*dt;player.position.x=THREE.MathUtils.clamp(player.position.x,-7,7);player.position.z=THREE.MathUtils.clamp(player.position.z,-100,35);
+  if(dx||dz)player.rotation.y=Math.atan2(dx,dz);
+  if(inJeep){jeep.position.copy(player.position);jeep.position.y=0;jeep.rotation.y=player.rotation.y}
+  // Camera follows behind the player/jeep
+  let target=new THREE.Vector3(player.position.x,player.position.y+3.8,player.position.z+8.5);
+  camera.position.lerp(target,.09);camera.lookAt(player.position.x,1.5,player.position.z-5);
+  beacons.forEach((b,i)=>{if(b.visible){b.rotation.y+=dt*1.4;b.position.y=.12+Math.sin(elapsed*2+i)*.12}});
+  zombies.forEach((z,i)=>{let v=new THREE.Vector3(player.position.x-z.position.x,0,player.position.z-z.position.z);let d=v.length();if(d>.001){v.normalize();z.position.addScaledVector(v,dt*(1.1+level*.12));z.rotation.y=Math.atan2(v.x,v.z)}if(d<1.35&&elapsed-lastHit>1.1){health=Math.max(0,health-9);lastHit=elapsed;updateHud();toast('Watch out! Keep moving');sound(95,.16,'sawtooth')}});
+  if(elapsed>55&&level===1){level=2;for(let i=0;i<4;i++)addZombie((Math.random()-.5)*12,-25-Math.random()*65);toast('Level 2: more infected in the district');updateHud()}
+  if(health<=0){playing=false;$('endText').textContent='Your rescue team has been overwhelmed. Try again and keep moving.';$('gameover').style.display='flex'}
+ }
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
