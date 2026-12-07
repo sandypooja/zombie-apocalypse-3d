@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Zombie City Survival</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d12;font-family:Arial,sans-serif;color:#fff}
+#game{position:fixed;inset:0}canvas{display:block}
+#shade{position:fixed;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(0,0,0,.78),transparent 60%),linear-gradient(0deg,rgba(0,0,0,.65),transparent 45%)}
+#brand{position:absolute;top:7%;left:5%;font-weight:900;font-size:clamp(28px,6vw,64px);line-height:.9;letter-spacing:2px;text-shadow:0 4px 18px #000}
+#brand span{color:#e5a52e}
+#tag{font-size:12px;letter-spacing:5px;color:#cbd1d5;margin-top:12px}
+#menu{position:absolute;left:5%;top:35%;display:grid;gap:10px;width:min(260px,65vw)}
+button{border:1px solid rgba(255,255,255,.35);background:rgba(8,15,20,.82);color:#fff;padding:14px 18px;text-align:left;font-weight:800;letter-spacing:1.5px;font-size:13px;cursor:pointer}
+button.primary{background:#b77a1d;border-color:#f4c46b;color:#101317}
+button:active{transform:scale(.98)}
+#hint{position:absolute;bottom:5%;left:5%;font-size:12px;color:#d4d9dc;max-width:75%;line-height:1.5}
+#hud{display:none;position:absolute;inset:0;pointer-events:none}
+#hudTop{position:absolute;top:15px;left:15px;background:#071018bb;padding:10px 14px;font-size:13px;line-height:1.7}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:24px;color:#fff9}
+#controls{position:absolute;right:18px;bottom:24px;display:flex;gap:10px;pointer-events:auto}
+#controls button{width:72px;height:58px;text-align:center;padding:6px;background:#111c25cc}
+#moveHelp{position:absolute;left:18px;bottom:25px;font-size:12px;color:#fff;background:#111c25aa;padding:10px}
+#back{display:none;position:absolute;top:15px;right:15px;pointer-events:auto}
+@media(max-width:600px){#menu{top:38%}#hint{max-width:90%}#brand{top:6%}}
+</style>
+</head>
+<body>
+<div id="game"></div><div id="shade"></div>
+<div id="brand">ZOMBIE <span>CITY</span><div id="tag">SURVIVAL • OPEN WORLD</div></div>
+<div id="menu">
+ <button class="primary" id="play">▶ &nbsp; PLAY SURVIVAL</button>
+ <button id="missions">MISSIONS — COMING NEXT</button>
+ <button id="armory">ARMORY — COMING NEXT</button>
+ <button id="settings">SETTINGS</button>
+</div>
+<div id="hint">3D prototype • Explore the ruined city. Use WASD / arrow keys to move and click FIRE to test the weapon effect. Mobile: use the on-screen controls.</div>
+<div id="hud"><div id="hudTop">HEALTH <b id="health">100</b>%<br>MISSION: SURVIVE THE CITY<br>WEAPON: RIFLE (PROTOTYPE)</div><div id="cross">+</div><div id="moveHelp">WASD / ARROWS: MOVE<br>Mouse: LOOK</div><div id="controls"><button id="left">◀</button><button id="forward">▲</button><button id="fire">FIRE</button><button id="right">▶</button></div><button id="back">MAIN MENU</button></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const root=document.getElementById('game');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x87939a); scene.fog=new THREE.Fog(0x87939a,35,145);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,250);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,1.7)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xc8d8e5,0x34302a,2));
+const sun=new THREE.DirectionalLight(0xffd6a0,2.2);sun.position.set(-25,45,20);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const mat=(c,r=.85,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(240,240),mat(0x424744));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const road=new THREE.Mesh(new THREE.PlaneGeometry(18,230),mat(0x24292b));road.rotation.x=-Math.PI/2;road.position.y=.025;road.receiveShadow=true;scene.add(road);
+for(let z=-105;z<110;z+=12){let stripe=new THREE.Mesh(new THREE.PlaneGeometry(.22,5),mat(0xc4b88b));stripe.rotation.x=-Math.PI/2;stripe.position.set(0,.05,z);scene.add(stripe)}
+// City blocks with lit/dark windows
+for(let i=0;i<48;i++){
+ const side=i%2?1:-1, z=-100+Math.floor(i/2)*9.2, x=side*(15+Math.random()*13);
+ const w=6+Math.random()*7,h=8+Math.random()*23,d=6+Math.random()*7;
+ const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat([0x555b5b,0x77736a,0x3e484c,0x66615a][i%4]));b.position.set(x,h/2,z);b.castShadow=true;b.receiveShadow=true;scene.add(b);
+ for(let yy=2.5;yy<h-1;yy+=3.2)for(let xx=-w/2+1.3;xx<w/2-0.5;xx+=2.2){
+  const win=new THREE.Mesh(new THREE.PlaneGeometry(.9,1.25),mat(Math.random()>.7?0x9a7842:0x25363d,.45,.2));
+  win.position.set(x+xx,yy,z-d/2-.012);scene.add(win);
+ }
+}
+// rubble
+for(let i=0;i<70;i++){const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.3+Math.random()*.8,0),mat(0x55534d));rock.position.set((Math.random()-.5)*55,.25, (Math.random()-.5)*180);rock.rotation.set(Math.random(),Math.random(),Math.random());scene.add(rock)}
+// player soldier, stylized detailed low-poly model
+const player=new THREE.Group();scene.add(player);
+const olive=mat(0x46513a),dark=mat(0x202a24),skin=mat(0x9b7154),boots=mat(0x181b19),vest=mat(0x343d31);
+function box(parent,w,h,d,material,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);o.position.set(x,y,z);o.castShadow=true;parent.add(o);return o}
+box(player,.78,1.05,.38,olive,0,1.45,0);box(player,.82,.58,.43,vest,0,1.55,-.02);
+box(player,.32,.32,.32,skin,0,2.18,0);
+const helmet=new THREE.Mesh(new THREE.SphereGeometry(.23,12,8),olive);helmet.position.set(0,2.4,0);helmet.scale.y=.65;player.add(helmet);
+for(const s of [-1,1]){box(player,.27,.9,.28,olive,s*.23,.48,0);box(player,.3,.18,.42,boots,s*.23,.08,-.04);box(player,.22,.78,.24,olive,s*.53,1.55,0)}
+// rifle held across front
+box(player,.12,.12,1.05,dark,.45,1.45,-.42);box(player,.18,.18,.35,dark,.45,1.52,-.85);
+player.position.set(0,0,8);
+// zombie characters
+const zombies=[];
+function makeZombie(x,z){const g=new THREE.Group();const zm=mat(0x68765b),cloth=mat(0x3b3933),eye=mat(0x8d3025);
+ box(g,.62,.9,.32,cloth,0,1.05,0);box(g,.36,.38,.34,zm,0,1.72,0);
+ for(const s of [-1,1]){box(g,.2,.7,.2,zm,s*.4,1.05,0);box(g,.22,.72,.22,zm,s*.2,.43,0)}
+ const e1=new THREE.Mesh(new THREE.SphereGeometry(.045,8,6),eye);e1.position.set(-.09,1.77,-.18);g.add(e1);const e2=e1.clone();e2.position.x=.09;g.add(e2);
+ g.position.set(x,0,z);scene.add(g);zombies.push(g)}
+for(let i=0;i<12;i++)makeZombie((Math.random()-.5)*28,-12-Math.random()*75);
+// parked vehicles
+function car(x,z,color){const g=new THREE.Group();const body=new THREE.Mesh(new THREE.BoxGeometry(2.2,.75,4),mat(color,.55,.25));body.position.y=.75;g.add(body);const top=new THREE.Mesh(new THREE.BoxGeometry(1.65,.7,1.9),mat(0x29383d,.35));top.position.set(0,1.35,-.15);g.add(top);for(const xx of [-1,1])for(const zz of [-1.3,1.3]){const wh=new THREE.Mesh(new THREE.CylinderGeometry(.38,.38,.2,12),mat(0x111111));wh.rotation.z=Math.PI/2;wh.position.set(xx,.4,zz);g.add(wh)}g.position.set(x,0,z);scene.add(g)}
+car(-7,5,0x8c3430);car(8,-18,0x777b75);car(-8,-38,0x344d65);
+// distant helicopter silhouette
+const heli=new THREE.Group();const fus=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),mat(0x343e36));fus.scale.set(1.8,.65,.7);heli.add(fus);
+const tail=new THREE.Mesh(new THREE.BoxGeometry(3,.12,.16),mat(0x343e36));tail.position.x=2.1;heli.add(tail);
+const rotor=new THREE.Mesh(new THREE.BoxGeometry(6,.06,.15),mat(0x171b19));rotor.position.y=.8;heli.add(rotor);heli.position.set(-16,22,-45);scene.add(heli);
+// camera / controls
+let playing=false, yaw=0, pitch=0, firing=false, lastShot=0;
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==='Escape')showMenu()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+renderer.domElement.addEventListener('click',()=>{if(playing)renderer.domElement.requestPointerLock?.()});
+addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.0025;pitch=Math.max(-.45,Math.min(.45,pitch-e.movementY*.002))}});
+function showMenu(){playing=false;document.exitPointerLock?.();document.getElementById('menu').style.display='grid';document.getElementById('hint').style.display='block';document.getElementById('hud').style.display='none';}
+document.getElementById('play').onclick=()=>{playing=true;document.getElementById('menu').style.display='none';document.getElementById('hint').style.display='none';document.getElementById('hud').style.display='block';};
+document.getElementById('back').onclick=showMenu;
+document.getElementById('settings').onclick=()=>alert('Prototype settings: sound and graphics controls will be added in the next build.');
+document.getElementById('missions').onclick=()=>alert('Mission system is planned for the next build.');
+document.getElementById('armory').onclick=()=>alert('Weapon selection is planned for the next build.');
+function bindHold(id,key){const el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>keys[key]=false))}
+bindHold('forward','w');bindHold('left','a');bindHold('right','d');
+document.getElementById('fire').onclick=()=>{if(!playing)return;const now=performance.now();if(now-lastShot<180)return;lastShot=now;const flash=new THREE.PointLight(0xffb34d,5,8);flash.position.copy(player.position).add(new THREE.Vector3(.5,1.5,-1));scene.add(flash);setTimeout(()=>scene.remove(flash),65);const nearest=zombies.sort((a,b)=>a.position.distanceTo(player.position)-b.position.distanceTo(player.position))[0];if(nearest&&nearest.position.distanceTo(player.position)<24){nearest.position.y=-5;document.getElementById('health').textContent='100';}}
+let prev=performance.now();
+function animate(t){requestAnimationFrame(animate);const dt=Math.min((t-prev)/1000,.04);prev=t;
+ if(playing){const dir=new THREE.Vector3();if(keys.w||keys.arrowup)dir.z-=1;if(keys.s||keys.arrowdown)dir.z+=1;if(keys.a||keys.arrowleft)dir.x-=1;if(keys.d||keys.arrowright)dir.x+=1;dir.normalize();const speed=keys.shift?10:5;const angle=yaw;player.position.x+=(dir.x*Math.cos(angle)+dir.z*Math.sin(angle))*speed*dt;player.position.z+=(-dir.x*Math.sin(angle)+dir.z*Math.cos(angle))*speed*dt;player.position.x=THREE.MathUtils.clamp(player.position.x,-35,35);player.position.z=THREE.MathUtils.clamp(player.position.z,-105,105);player.rotation.y=yaw;
+  for(const z of zombies){if(z.position.y<0)continue;const dx=player.position.x-z.position.x,dz=player.position.z-z.position.z,dist=Math.hypot(dx,dz);if(dist>1.8&&dist<35){z.position.x+=dx/dist*dt*.8;z.position.z+=dz/dist*dt*.8;z.rotation.y=Math.atan2(dx,dz)}}
+ }
+ const target=new THREE.Vector3(player.position.x,1.5,player.position.z);const behind=new THREE.Vector3(Math.sin(yaw)*7,3.1,Math.cos(yaw)*7);camera.position.copy(target).add(behind);camera.lookAt(target.x,1.3+pitch*3,target.z-3);
+ heli.rotation.y+=dt*.12;rotor.rotation.y+=dt*18;
+ renderer.render(scene,camera);
+}requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
